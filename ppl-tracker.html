@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPL Tracker — Prise de masse</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --card:#181b22; --card2:#1f232d; --border:#2a2f3a;
+    --txt:#e8eaf0; --muted:#8b93a5; --accent:#4f8cff; --green:#3ddc84; --red:#ff5c5c;
+    --push:#ff7849; --pull:#4f8cff; --legs:#3ddc84; --violet:#a06bff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+  .container{max-width:860px;margin:0 auto;padding:16px 16px 90px}
+  header{padding:24px 0 8px;text-align:center}
+  header h1{font-size:1.5rem;letter-spacing:.5px}
+  header p{color:var(--muted);font-size:.85rem;margin-top:4px}
+  .tabs{display:flex;gap:8px;margin:20px 0;flex-wrap:wrap;justify-content:center}
+  .tab{flex:1;min-width:90px;padding:12px 6px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--muted);font-weight:600;cursor:pointer;text-align:center;transition:.15s;font-size:.9rem}
+  .tab.active{color:#fff;border-color:transparent}
+  .tab.active[data-day="push"]{background:linear-gradient(135deg,#ff7849,#e0491f)}
+  .tab.active[data-day="pull"]{background:linear-gradient(135deg,#4f8cff,#2b5fd9)}
+  .tab.active[data-day="legs"]{background:linear-gradient(135deg,#3ddc84,#1fa860)}
+  .tab.active[data-day="calendar"]{background:linear-gradient(135deg,#ffb64d,#e08a1f)}
+  .tab.active[data-day="progress"]{background:linear-gradient(135deg,#a06bff,#6c3fd9)}
+  .banner{background:linear-gradient(135deg,#1c2233,#181b22);border:1px solid #33415e;border-radius:12px;padding:12px 14px;font-size:.82rem;line-height:1.55;margin-bottom:14px}
+  .banner b{color:var(--accent)}
+  .day-note{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:.85rem;color:var(--muted);margin-bottom:16px;line-height:1.55}
+  .day-note b{color:var(--txt)}
+  .exo{background:var(--card);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden}
+  .exo-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;cursor:pointer;gap:10px}
+  .exo-head h3{font-size:1rem}
+  .exo-target{font-size:.78rem;color:var(--muted);white-space:nowrap}
+  .exo-body{padding:0 16px 16px;display:none}
+  .exo.open .exo-body{display:block}
+  .tipbox{font-size:.8rem;line-height:1.55;padding:8px 12px;margin-bottom:10px;background:var(--card2);border-radius:0 8px 8px 0}
+  .tip-how{border-left:3px solid var(--accent)}
+  .tip-err{border-left:3px solid var(--red)}
+  .tip-start{border-left:3px solid var(--green)}
+  .tipbox b{display:block;margin-bottom:2px;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px}
+  .tip-how b{color:var(--accent)} .tip-err b{color:var(--red)} .tip-start b{color:var(--green)}
+  .last{font-size:.8rem;color:var(--green);margin-bottom:10px}
+  .sets{display:flex;flex-direction:column;gap:8px}
+  .set-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .set-label{width:52px;font-size:.8rem;color:var(--muted)}
+  .set-row input{width:88px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--txt);font-size:1rem;text-align:center}
+  .set-row input:focus{outline:none;border-color:var(--accent)}
+  .unit{font-size:.75rem;color:var(--muted)}
+  .prefill{margin-top:10px;font-size:.78rem;color:var(--muted);background:none;border:1px dashed var(--border);border-radius:8px;padding:7px 12px;cursor:pointer;color:var(--accent)}
+  .save-bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,17,21,.92);backdrop-filter:blur(8px);border-top:1px solid var(--border);padding:12px 16px;display:flex;justify-content:center;gap:12px;z-index:10}
+  .btn{padding:12px 28px;border-radius:12px;border:none;font-weight:700;font-size:.95rem;cursor:pointer}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:active{transform:scale(.97)}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+  .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--green);color:#0a2818;font-weight:700;padding:10px 20px;border-radius:10px;opacity:0;pointer-events:none;transition:.3s;z-index:20}
+  .toast.show{opacity:1}
+  /* Calendrier */
+  .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .cal-head h2{font-size:1.05rem;text-transform:capitalize}
+  .cal-nav{background:var(--card);border:1px solid var(--border);color:var(--txt);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:1rem}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:14px}
+  .cal-dow{text-align:center;font-size:.7rem;color:var(--muted);padding:4px 0;text-transform:uppercase}
+  .cal-cell{aspect-ratio:1;background:var(--card);border:1px solid var(--border);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.8rem;color:var(--muted);position:relative}
+  .cal-cell.empty{background:none;border:none}
+  .cal-cell.today{border-color:var(--accent);color:var(--txt);font-weight:700}
+  .dots{display:flex;gap:3px}
+  .dot{width:7px;height:7px;border-radius:50%}
+  .dot.push{background:var(--push)} .dot.pull{background:var(--pull)} .dot.legs{background:var(--legs)}
+  .cal-legend{display:flex;gap:16px;justify-content:center;font-size:.78rem;color:var(--muted);margin-bottom:16px}
+  .cal-legend span{display:flex;align-items:center;gap:5px}
+  .cal-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+  .cal-sessions h3{font-size:.95rem;margin-bottom:10px}
+  .sess-item{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:.85rem}
+  .badge{padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:700;color:#fff}
+  .badge.push{background:var(--push)} .badge.pull{background:var(--pull)} .badge.legs{background:var(--legs)}
+  /* Progression */
+  select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--txt);font-size:.95rem;margin-bottom:16px}
+  .chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
+  .stat .v{font-size:1.25rem;font-weight:800;color:var(--accent)}
+  .stat .l{font-size:.68rem;color:var(--muted);margin-top:2px}
+  table{width:100%;border-collapse:collapse;font-size:.85rem}
+  th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:600;font-size:.75rem;text-transform:uppercase}
+  .del{color:var(--red);cursor:pointer;font-weight:700;background:none;border:none;font-size:1rem}
+  .empty-msg{color:var(--muted);text-align:center;padding:30px 0;font-size:.9rem}
+  .io{display:flex;gap:10px;margin-top:20px;justify-content:center}
+  .io button{font-size:.8rem;padding:8px 14px}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🏋️ PPL Tracker</h1>
+    <p>Prise de masse — Débutant · 3 séances/semaine</p>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-day="push" onclick="showTab('push')">PUSH</div>
+    <div class="tab" data-day="pull" onclick="showTab('pull')">PULL</div>
+    <div class="tab" data-day="legs" onclick="showTab('legs')">LEGS</div>
+    <div class="tab" data-day="calendar" onclick="showTab('calendar')">📅</div>
+    <div class="tab" data-day="progress" onclick="showTab('progress')">📈</div>
+  </div>
+
+  <div id="workout-view">
+    <div class="banner">💡 <b>Surcharge progressive :</b> les charges de départ proposées sont des repères pour un débutant complet — <b>ajuste-les</b> si c'est trop facile ou trop dur (tu dois garder 1-2 reps en réserve). Quand tu atteins le haut de la fourchette de reps sur <b>toutes</b> les séries → <b>+2,5 kg</b> la séance suivante. C'est ça qui fait grossir le muscle.</div>
+    <div class="day-note" id="day-note"></div>
+    <div id="exo-list"></div>
+  </div>
+
+  <div id="calendar-view" style="display:none">
+    <div class="cal-head">
+      <button class="cal-nav" onclick="moveMonth(-1)">←</button>
+      <h2 id="cal-title"></h2>
+      <button class="cal-nav" onclick="moveMonth(1)">→</button>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <div class="cal-legend">
+      <span><span class="dot push"></span> Push</span>
+      <span><span class="dot pull"></span> Pull</span>
+      <span><span class="dot legs"></span> Legs</span>
+    </div>
+    <div class="cal-stats">
+      <div class="stat"><div class="v" id="cs-month">0</div><div class="l">Séances ce mois</div></div>
+      <div class="stat"><div class="v" id="cs-week">0/3</div><div class="l">Cette semaine</div></div>
+      <div class="stat"><div class="v" id="cs-total">0</div><div class="l">Total séances</div></div>
+    </div>
+    <div class="cal-sessions">
+      <h3>Séances du mois</h3>
+      <div id="cal-list"></div>
+    </div>
+  </div>
+
+  <div id="progress-view" style="display:none">
+    <select id="exo-select" onchange="renderProgress()"></select>
+    <div class="stats">
+      <div class="stat"><div class="v" id="st-max">—</div><div class="l">Charge max (kg)</div></div>
+      <div class="stat"><div class="v" id="st-first">—</div><div class="l">1ère séance (kg)</div></div>
+      <div class="stat"><div class="v" id="st-gain">—</div><div class="l">Progression</div></div>
+    </div>
+    <div class="chart-card"><canvas id="chart" height="220"></canvas></div>
+    <div class="chart-card">
+      <h3 style="font-size:.95rem;margin-bottom:10px">Historique</h3>
+      <div id="history"></div>
+    </div>
+    <div class="io">
+      <button class="btn btn-ghost" onclick="exportData()">⬇ Exporter</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('file-in').click()">⬆ Importer</button>
+      <input type="file" id="file-in" accept=".json" style="display:none" onchange="importData(event)">
+    </div>
+  </div>
+</div>
+
+<div class="save-bar" id="save-bar">
+  <button class="btn btn-primary" onclick="saveSession()">💾 Enregistrer la séance</button>
+</div>
+<div class="toast" id="toast">Séance enregistrée ✔</div>
+
+<script>
+// start = charge de départ conseillée (kg) pour un débutant complet — À AJUSTER selon la personne.
+// startNote précise le contexte (barre vide, par haltère, etc.)
+const PROGRAM = {
+  push: {
+    note: "<b>PUSH — Pectoraux, épaules, triceps.</b><br>🔥 <b>Échauffement (10 min)</b> : ① 5 min cardio léger (rameur/vélo) · ② rotations d'épaules + cercles de bras 2×15, face pull très léger 2×15 · ③ montée en charge au développé couché : barre vide ×15 → 50% ×10 → 75% ×5.<br>⏱ Repos : 2-3 min à la barre, 90 s ailleurs.",
+    exos: [
+      {id:"dc", name:"Développé couché barre", sets:3, reps:"8-10", start:20, startNote:"barre olympique vide (20 kg). Si trop lourd, commencer aux haltères 8-10 kg.",
+       tip:"Allongé, pieds au sol, omoplates serrées, léger cambré naturel. Descends la barre au niveau des mamelons jusqu'à toucher la poitrine, puis pousse. Exemple : si tu fais 10-10-10 reps à 20 kg → passe à 22,5 kg.",
+       err:"Rebondir la barre sur la poitrine · décoller les fesses du banc · coudes trop écartés (90°) qui abîment les épaules."},
+      {id:"di", name:"Développé incliné haltères", sets:3, reps:"8-12", start:8, startNote:"8 kg par haltère",
+       tip:"Banc incliné à 30°. Descends les haltères au niveau des épaules, coudes à ~45° du corps, pousse vers le haut en resserrant légèrement.",
+       err:"Banc trop incliné (45°+ = épaules) · descendre trop vite · cogner les haltères en haut."},
+      {id:"dm", name:"Développé militaire haltères assis", sets:3, reps:"8-12", start:6, startNote:"6 kg par haltère",
+       tip:"Assis, dos contre le dossier. Pars des épaules et pousse au-dessus de la tête. Gaine le ventre pour ne pas cambrer.",
+       err:"Cambrer exagérément le bas du dos · descendre seulement à mi-hauteur · utiliser l'élan des jambes."},
+      {id:"el", name:"Élévations latérales", sets:3, reps:"12-15", start:4, startNote:"4 kg par haltère — c'est normal de prendre très léger ici",
+       tip:"Debout, coudes légèrement fléchis. Monte les bras sur les côtés jusqu'à l'horizontale, redescends lentement. C'est un petit muscle : la légèreté est la règle.",
+       err:"Prendre trop lourd et balancer le buste · monter au-dessus de l'horizontale · hausser les épaules pendant le mouvement."},
+      {id:"tri", name:"Extensions triceps poulie", sets:3, reps:"10-12", start:15, startNote:"~15 kg à la poulie (varie selon les machines)",
+       tip:"Face à la poulie haute, coudes collés au corps. Seul l'avant-bras bouge : extension complète en bas, remontée contrôlée.",
+       err:"Écarter les coudes du corps · se pencher sur la charge · amplitude incomplète."}
+    ]
+  },
+  pull: {
+    note: "<b>PULL — Dos, arrière d'épaules, biceps.</b><br>🔥 <b>Échauffement (10 min)</b> : ① 5 min cardio léger · ② rotations d'épaules, ouvertures élastique 2×15 · ③ tirage vertical très léger 2×15 en serrant les omoplates, puis 50% ×10 → 75% ×5.<br>⏱ Repos : 2-3 min au rowing, 90 s ailleurs.",
+    exos: [
+      {id:"tv", name:"Tirage vertical poulie", sets:3, reps:"8-12", start:30, startNote:"~30 kg (la moitié du poids de corps est un bon point de départ)",
+       tip:"Prise un peu plus large que les épaules. Tire la barre vers le haut de la poitrine en amenant les coudes vers le bas. Pense « tirer avec les coudes », pas avec les bras. Objectif long terme : les tractions.",
+       err:"Tirer derrière la nuque · se pencher en arrière et tirer avec le poids du corps · ne pas contrôler la remontée."},
+      {id:"rb", name:"Rowing barre", sets:3, reps:"8-10", start:20, startNote:"barre vide (20 kg)",
+       tip:"Buste penché à ~45°, genoux fléchis, dos droit verrouillé. Tire la barre vers le nombril en serrant les omoplates, redescends lentement.",
+       err:"Arrondir le dos (le danger n°1) · se redresser à chaque rep · tirer vers la poitrine au lieu du nombril."},
+      {id:"th", name:"Tirage horizontal poulie", sets:3, reps:"10-12", start:25, startNote:"~25 kg",
+       tip:"Assis, buste droit et fixe. Tire la poignée vers le ventre, ouvre la poitrine en fin de mouvement, reviens en contrôlant.",
+       err:"Balancer le buste d'avant en arrière · épaules qui remontent vers les oreilles · dos arrondi en position étirée."},
+      {id:"fp", name:"Face pull", sets:3, reps:"12-15", start:10, startNote:"~10 kg, corde à hauteur du visage",
+       tip:"Tire la corde vers le front en écartant les mains, coudes hauts. Essentiel pour la posture et la santé des épaules — ne le saute jamais.",
+       err:"Trop lourd (c'est un exercice de qualité, pas de charge) · tirer vers le cou/poitrine · coudes qui tombent."},
+      {id:"cb", name:"Curl biceps haltères", sets:3, reps:"10-12", start:6, startNote:"6 kg par haltère",
+       tip:"Debout, coudes fixes le long du corps. Monte l'haltère en tournant la paume vers le haut, descends en 2-3 secondes. La descente lente compte autant que la montée.",
+       err:"Balancer le dos pour monter la charge · coudes qui avancent · descente en chute libre."}
+    ]
+  },
+  legs: {
+    note: "<b>LEGS — Quadriceps, ischios, fessiers, mollets.</b><br>🔥 <b>Échauffement (10-12 min)</b> : ① 5 min vélo · ② 10 squats au poids du corps + 10 fentes par jambe + mobilité hanches/chevilles 30 s par côté · ③ hack squat à vide ×15 → 50% ×10 → 75% ×5.<br>⏱ Repos : 3 min au hack squat, 2 min ailleurs.",
+    exos: [
+      {id:"hs", name:"Hack squat", sets:3, reps:"8-10", start:20, startNote:"chariot vide ou +10 kg (le chariot pèse déjà 20-30 kg selon les machines)",
+       tip:"Dos et tête plaqués au dossier, pieds largeur épaules au milieu du plateau. Descends jusqu'à cuisses parallèles minimum, pousse dans les talons. Choisi plutôt que le squat barre : idéal pour les grands gabarits (dos soutenu, quadriceps pleinement sollicités).",
+       err:"Décoller le bas du dos du dossier · demi-répétitions · genoux qui rentrent vers l'intérieur · verrouiller brutalement les genoux en haut."},
+      {id:"pr", name:"Presse à cuisses", sets:3, reps:"10-12", start:40, startNote:"~40 kg (hors chariot)",
+       tip:"Pieds à plat au milieu du plateau, largeur épaules. Descends jusqu'à ~90° de flexion, pousse sans verrouiller complètement les genoux.",
+       err:"Amplitude trop courte avec charge trop lourde (l'erreur classique) · décoller les hanches du siège · mains sur les genoux pour aider."},
+      {id:"sdt", name:"Soulevé de terre roumain", sets:3, reps:"8-10", start:20, startNote:"barre vide (20 kg), la technique d'abord",
+       tip:"Debout, jambes presque tendues, barre contre les cuisses. Pousse les hanches en arrière, la barre glisse le long des jambes, dos plat. Tu dois sentir l'étirement derrière les cuisses, puis remonte en serrant les fessiers.",
+       err:"Arrondir le dos · plier les genoux comme un squat · descendre trop bas (la barre ne doit pas dépasser mi-tibia si les ischios tirent avant)."},
+      {id:"lc", name:"Leg curl allongé", sets:3, reps:"10-12", start:15, startNote:"~15 kg",
+       tip:"Allongé, hanches plaquées au banc. Ramène les talons vers les fesses, contrôle la descente sur 2-3 secondes.",
+       err:"Hanches qui décollent · laisser la charge retomber · à-coups pour monter."},
+      {id:"mo", name:"Mollets debout", sets:4, reps:"12-15", start:20, startNote:"~20 kg",
+       tip:"Amplitude complète : étirement en bas, monte au maximum sur la pointe, pause 1 s en haut. Les mollets récupèrent vite, d'où les 4 séries.",
+       err:"Rebondir en bas · demi-amplitude · aller trop vite."}
+    ]
+  }
+};
+
+const KEY = "ppl-tracker-data";
+let currentDay = "push";
+let chart = null;
+let calDate = new Date();
+
+function getData(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {sessions:[]}; }catch(e){ return {sessions:[]}; } }
+function setData(d){ localStorage.setItem(KEY, JSON.stringify(d)); }
+
+function allExos(){
+  const out = [];
+  for(const day of ["push","pull","legs"]) for(const e of PROGRAM[day].exos) out.push({...e, day});
+  return out;
+}
+
+function lastEntryFor(exoId){
+  const s = getData().sessions.filter(x => x.entries[exoId]).sort((a,b)=>b.date.localeCompare(a.date));
+  return s.length ? {date:s[0].date, sets:s[0].entries[exoId]} : null;
+}
+
+function showTab(day){
+  currentDay = day;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.day===day));
+  document.getElementById("workout-view").style.display = ["push","pull","legs"].includes(day) ? "block":"none";
+  document.getElementById("calendar-view").style.display = day==="calendar" ? "block":"none";
+  document.getElementById("progress-view").style.display = day==="progress" ? "block":"none";
+  document.getElementById("save-bar").style.display = ["push","pull","legs"].includes(day) ? "flex":"none";
+  if(day==="progress"){ fillSelect(); renderProgress(); }
+  else if(day==="calendar"){ renderCalendar(); }
+  else renderDay();
+}
+
+function renderDay(){
+  const p = PROGRAM[currentDay];
+  document.getElementById("day-note").innerHTML = p.note;
+  const list = document.getElementById("exo-list");
+  list.innerHTML = "";
+  p.exos.forEach((e,i) => {
+    const last = lastEntryFor(e.id);
+    const lastTxt = last
+      ? `✅ Dernière fois (${fmtDate(last.date)}) : ${last.sets.map(s=>s.w+"kg×"+s.r).join(" · ")} — essaie de faire au moins pareil, idéalement mieux.`
+      : `🆕 Première séance : pars de la charge conseillée ci-dessus et ajuste. Tu dois finir tes séries en gardant 1-2 reps en réserve.`;
+    let setsHtml = "";
+    for(let s=0;s<e.sets;s++){
+      const prev = last && last.sets[s] ? last.sets[s] : null;
+      setsHtml += `<div class="set-row">
+        <span class="set-label">Série ${s+1}</span>
+        <input type="number" inputmode="decimal" step="0.5" min="0" placeholder="${prev?prev.w:e.start}" id="w-${e.id}-${s}"><span class="unit">kg</span>
+        <input type="number" inputmode="numeric" min="0" placeholder="${prev?prev.r:"reps"}" id="r-${e.id}-${s}"><span class="unit">reps</span>
+      </div>`;
+    }
+    list.innerHTML += `<div class="exo ${i===0?"open":""}" id="card-${e.id}">
+      <div class="exo-head" onclick="document.getElementById('card-${e.id}').classList.toggle('open')">
+        <h3>${e.name}</h3><span class="exo-target">${e.sets}×${e.reps}</span>
+      </div>
+      <div class="exo-body">
+        <div class="tipbox tip-how"><b>Comment faire</b>${e.tip}</div>
+        <div class="tipbox tip-err"><b>Erreurs à éviter</b>${e.err}</div>
+        <div class="tipbox tip-start"><b>Charge de départ conseillée</b>${e.start} kg — ${e.startNote} <i>Repère débutant : à adapter, puis surcharge progressive.</i></div>
+        <div class="last">${lastTxt}</div>
+        <div class="sets">${setsHtml}</div>
+        <button class="prefill" onclick="prefill('${e.id}',${e.sets})">⚡ Préremplir avec ${last?"les charges de la dernière séance":"la charge conseillée"}</button>
+      </div>
+    </div>`;
+  });
+}
+
+function prefill(exoId, nSets){
+  const exo = allExos().find(x=>x.id===exoId);
+  const last = lastEntryFor(exoId);
+  for(let s=0;s<nSets;s++){
+    const wIn = document.getElementById(`w-${exoId}-${s}`);
+    const prev = last && last.sets[s] ? last.sets[s] : null;
+    wIn.value = prev ? prev.w : exo.start;
+    if(prev) document.getElementById(`r-${exoId}-${s}`).value = prev.r;
+  }
+}
+
+function saveSession(){
+  const p = PROGRAM[currentDay];
+  const entries = {};
+  p.exos.forEach(e => {
+    const sets = [];
+    for(let s=0;s<e.sets;s++){
+      const w = parseFloat(document.getElementById(`w-${e.id}-${s}`).value);
+      const r = parseInt(document.getElementById(`r-${e.id}-${s}`).value);
+      if(!isNaN(w) && !isNaN(r)) sets.push({w,r});
+    }
+    if(sets.length) entries[e.id] = sets;
+  });
+  if(!Object.keys(entries).length){ alert("Renseigne au moins une série (charge + reps) avant d'enregistrer."); return; }
+  const d = getData();
+  d.sessions.push({date: todayISO(), day: currentDay, entries});
+  setData(d);
+  const t = document.getElementById("toast");
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 1800);
+  renderDay();
+}
+
+function todayISO(){ const n=new Date(); return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0"); }
+function fmtDate(iso){ const [y,m,dd]=iso.split("-"); return dd+"/"+m+"/"+y.slice(2); }
+
+/* ---------- CALENDRIER ---------- */
+function moveMonth(delta){ calDate.setMonth(calDate.getMonth()+delta); renderCalendar(); }
+
+function renderCalendar(){
+  const y = calDate.getFullYear(), m = calDate.getMonth();
+  const months = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+  document.getElementById("cal-title").textContent = months[m]+" "+y;
+
+  const sessions = getData().sessions;
+  const byDate = {};
+  sessions.forEach(s => { (byDate[s.date] = byDate[s.date] || new Set()).add(s.day); });
+
+  const grid = document.getElementById("cal-grid");
+  grid.innerHTML = ["L","M","M","J","V","S","D"].map(d=>`<div class="cal-dow">${d}</div>`).join("");
+
+  const first = new Date(y,m,1);
+  const offset = (first.getDay()+6)%7; // lundi = 0
+  const nDays = new Date(y,m+1,0).getDate();
+  const today = todayISO();
+
+  for(let i=0;i<offset;i++) grid.innerHTML += `<div class="cal-cell empty"></div>`;
+  for(let d=1;d<=nDays;d++){
+    const iso = y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+    const days = byDate[iso];
+    const dots = days ? `<div class="dots">${[...days].map(x=>`<span class="dot ${x}"></span>`).join("")}</div>` : "";
+    grid.innerHTML += `<div class="cal-cell ${iso===today?"today":""}">${d}${dots}</div>`;
+  }
+
+  // Stats
+  const monthPrefix = y+"-"+String(m+1).padStart(2,"0");
+  const monthSessions = sessions.filter(s=>s.date.startsWith(monthPrefix));
+  document.getElementById("cs-month").textContent = monthSessions.length;
+  document.getElementById("cs-total").textContent = sessions.length;
+
+  // Semaine en cours (lundi → dimanche)
+  const now = new Date();
+  const monday = new Date(now); monday.setDate(now.getDate()-((now.getDay()+6)%7)); monday.setHours(0,0,0,0);
+  const weekCount = sessions.filter(s=>{ const dt=new Date(s.date+"T12:00"); return dt>=monday && dt<new Date(monday.getTime()+7*864e5); }).length;
+  document.getElementById("cs-week").textContent = weekCount+"/3";
+
+  // Liste des séances du mois
+  const list = document.getElementById("cal-list");
+  if(!monthSessions.length){ list.innerHTML = `<div class="empty-msg">Aucune séance ce mois-ci. Rappel : l'objectif est 3 séances/semaine, chaque semaine. La régularité bat tout.</div>`; return; }
+  list.innerHTML = monthSessions.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(s=>{
+    const n = Object.keys(s.entries).length;
+    return `<div class="sess-item"><span>${fmtDate(s.date)} — ${n} exercice${n>1?"s":""} enregistré${n>1?"s":""}</span><span class="badge ${s.day}">${s.day.toUpperCase()}</span></div>`;
+  }).join("");
+}
+
+/* ---------- PROGRESSION ---------- */
+function fillSelect(){
+  const sel = document.getElementById("exo-select");
+  const cur = sel.value;
+  sel.innerHTML = allExos().map(e=>`<option value="${e.id}">${e.day.toUpperCase()} — ${e.name}</option>`).join("");
+  if(cur) sel.value = cur;
+}
+
+function renderProgress(){
+  const exoId = document.getElementById("exo-select").value;
+  const sessions = getData().sessions
+    .map((s,idx)=>({...s, idx}))
+    .filter(s=>s.entries[exoId])
+    .sort((a,b)=>a.date.localeCompare(b.date));
+
+  const maxes = sessions.map(s => Math.max(...s.entries[exoId].map(x=>x.w)));
+  const labels = sessions.map(s => fmtDate(s.date));
+
+  document.getElementById("st-max").textContent = maxes.length ? Math.max(...maxes) : "—";
+  document.getElementById("st-first").textContent = maxes.length ? maxes[0] : "—";
+  document.getElementById("st-gain").textContent = maxes.length>1 ? (maxes[maxes.length-1]-maxes[0]>=0?"+":"")+(maxes[maxes.length-1]-maxes[0])+" kg" : "—";
+
+  if(chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), {
+    type:"line",
+    data:{ labels, datasets:[{ label:"Charge max (kg)", data:maxes, borderColor:"#4f8cff", backgroundColor:"rgba(79,140,255,.15)", fill:true, tension:.3, pointRadius:4 }]},
+    options:{ plugins:{legend:{display:false}}, scales:{
+      x:{ticks:{color:"#8b93a5"},grid:{color:"#2a2f3a"}},
+      y:{ticks:{color:"#8b93a5"},grid:{color:"#2a2f3a"}}
+    }}
+  });
+
+  const hist = document.getElementById("history");
+  if(!sessions.length){ hist.innerHTML = `<div class="empty-msg">Aucune séance enregistrée pour cet exercice.</div>`; return; }
+  hist.innerHTML = `<table><tr><th>Date</th><th>Séries</th><th></th></tr>` +
+    sessions.slice().reverse().map(s =>
+      `<tr><td>${fmtDate(s.date)}</td><td>${s.entries[exoId].map(x=>x.w+"kg×"+x.r).join(" · ")}</td>
+       <td><button class="del" onclick="delEntry(${s.idx},'${exoId}')">✕</button></td></tr>`
+    ).join("") + `</table>`;
+}
+
+function delEntry(sessionIdx, exoId){
+  if(!confirm("Supprimer cette entrée ?")) return;
+  const d = getData();
+  delete d.sessions[sessionIdx].entries[exoId];
+  if(!Object.keys(d.sessions[sessionIdx].entries).length) d.sessions.splice(sessionIdx,1);
+  setData(d);
+  renderProgress();
+}
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(getData(),null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ppl-tracker-sauvegarde.json";
+  a.click();
+}
+
+function importData(ev){
+  const f = ev.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const d = JSON.parse(reader.result);
+      if(!d.sessions) throw 0;
+      setData(d); alert("Données importées ✔"); renderProgress();
+    }catch(e){ alert("Fichier invalide."); }
+  };
+  reader.readAsText(f);
+}
+
+renderDay();
+</script>
+</body>
+</html>
